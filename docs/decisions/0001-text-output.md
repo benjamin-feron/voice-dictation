@@ -20,7 +20,7 @@ The text is copied with `wl-copy`; the user pastes it.
 - No privilege and no system change.
 - One extra key press (Ctrl+V) per dictation.
 - Any application of the session can read the clipboard, as for any copied text.
-- A clipboard manager such as Klipper keeps the dictated text in its history, possibly on disk. This can be avoided by also offering the `x-kde-passwordManagerHint` MIME type with the value `secret`, which Klipper honours by leaving the entry out of its history (not implemented yet).
+- A clipboard manager such as Klipper keeps the dictated text in its history, possibly on disk. This is avoided by also offering the `x-kde-passwordManagerHint` MIME type with the value `secret`, which Klipper honours by leaving the entry out of its history. `wl-copy` offers a single MIME type per copy, so the project has its own small copy tool, `clipboard-copy` (see the update below).
 
 ### B. Virtual keyboard through `/dev/uinput` (`ydotool`, `dotool`)
 
@@ -49,4 +49,8 @@ Keep the clipboard (option A). If typing into the active window becomes worth th
 
 - The project still needs no privilege and changes nothing in the system.
 - Each dictation ends with Ctrl+V.
-- Possible improvement, independent of this decision: keep dictations out of Klipper's history (see option A).
+- Dictations are kept out of Klipper's history (see option A and the update below).
+
+## Update (2026-12-19)
+
+`src/clipboard-copy.c` replaces `wl-copy`. It uses the wlr data-control protocol, as `wl-copy` does, and offers the text in the usual text MIME types plus `x-kde-passwordManagerHint` = `secret`. Like `wl-copy`, it stays in the background to serve the text and exits as soon as something else is copied: no service runs permanently. It needs `libwayland-dev` to build and nothing more to run.

@@ -10,21 +10,22 @@ Nothing leaves the machine: no cloud service, no daemon, no extra privileges (no
 
 - `voice-dictation` is a Bash script that toggles between two states:
   - not recording: start `pw-record` (16 kHz mono, the format whisper.cpp expects) and show a "recording" notification;
-  - recording: stop it, run `whisper-cli` on the audio, copy the text with `wl-copy` and update the notification with a preview.
+  - recording: stop it, run `whisper-cli` on the audio, copy the text to the clipboard with `clipboard-copy` and update the notification with a preview.
 - The recording lives in `$XDG_RUNTIME_DIR/voice-dictation/` (in RAM, private to the user) and is deleted right after the transcription.
 - Notifications are sent over D-Bus with `gdbus` (`org.freedesktop.Notifications`); each step updates the same popup.
 - A lock ignores key presses during a transcription.
+- `clipboard-copy` (`src/clipboard-copy.c`) replaces `wl-copy`: it also offers the `x-kde-passwordManagerHint` MIME type with the value `secret`, so that Klipper leaves dictations out of its history. Like `wl-copy`, it stays in the background to serve the text until something else is copied.
 - whisper.cpp is a git submodule pinned to a release tag, built with the Vulkan backend so that the transcription runs on the GPU (an Intel iGPU through Mesa works well).
 
 ## Requirements
 
 Tested on Debian 13 (trixie) with KDE Plasma 6 on Wayland.
 
-- Runtime: `pipewire-bin` (`pw-record`), `wl-clipboard`, `libglib2.0-bin` (`gdbus`), a Vulkan driver (`mesa-vulkan-drivers` for Intel/AMD).
-- Build: `g++`, `git`, `cmake`, `glslc`, `libvulkan-dev`, `spirv-headers`.
+- Runtime: `pipewire-bin` (`pw-record`), `libglib2.0-bin` (`gdbus`), a Vulkan driver (`mesa-vulkan-drivers` for Intel/AMD), a compositor supporting the wlr data-control protocol (KWin, wlroots-based compositors).
+- Build: `gcc`, `g++`, `git`, `cmake`, `glslc`, `libvulkan-dev`, `spirv-headers`, `libwayland-dev`.
 
 ```sh
-sudo apt install cmake glslc libvulkan-dev spirv-headers
+sudo apt install cmake glslc libvulkan-dev spirv-headers libwayland-dev
 ```
 
 ## Installation
@@ -39,7 +40,7 @@ cd voice-dictation
 
 1. checks that the required commands are installed;
 2. checks out the whisper.cpp submodule at the recorded version;
-3. builds `whisper-cli` with Vulkan, out of the submodule tree (in `build/`, so that the submodule stays clean);
+3. builds `whisper-cli` with Vulkan, out of the submodule tree (in `build/`, so that the submodule stays clean), and `clipboard-copy`;
 4. downloads the models into `models/` if they are missing, and checks their SHA-256 checksums: Whisper large-v3-turbo, 8-bit quantized (874 MB), from the official whisper.cpp model repository, and the Silero voice activity detection model (1 MB), from the repository used by whisper.cpp's own download script;
 5. links the command as `~/.local/bin/voice-dictation` (`$XDG_BIN_HOME` if set). The script follows the link to find `build/` and `models/`, so the project must stay where it was cloned.
 
@@ -116,4 +117,4 @@ The choices that shaped the project, with the options considered, are recorded i
 
 ## License
 
-MIT, see [LICENSE](LICENSE). whisper.cpp and the Whisper models are distributed under their own licenses (MIT).
+MIT, see [LICENSE](LICENSE). whisper.cpp and the Whisper models are distributed under their own licenses (MIT). `protocols/wlr-data-control-unstable-v1.xml` comes from [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), under the permissive license stated in the file.
