@@ -15,6 +15,9 @@ WHISPER_CLI=${VOICE_DICTATION_CLI:-$PROJECT_DIR/build/bin/whisper-cli}
 MODEL=${VOICE_DICTATION_MODEL:-$PROJECT_DIR/models/ggml-large-v3-turbo-q8_0.bin}
 LANGUAGE=${VOICE_DICTATION_LANGUAGE:-fr}
 THREADS=${VOICE_DICTATION_THREADS:-8}
+# Set to 1 to keep a copy of the last recording (last-recording.wav in the
+# state directory), e.g. to replay it with other whisper.cpp settings.
+KEEP_AUDIO=${VOICE_DICTATION_KEEP_AUDIO:-0}
 
 # XDG_RUNTIME_DIR is private to the user (mode 0700) and lives in RAM, so the
 # recording never touches the disk and is gone at logout at the latest.
@@ -99,6 +102,7 @@ transcribe() {
         notify "Dictée annulée" "Aucun son n'a été enregistré." 5000
         return
     fi
+    [[ $KEEP_AUDIO == 1 ]] && cp -f "$AUDIO_FILE" "$STATE_DIR/last-recording.wav"
     notify "Transcription…" "Veuillez patienter." 0
     if ! text=$("$WHISPER_CLI" --model "$MODEL" --language "$LANGUAGE" \
         --threads "$THREADS" --no-timestamps --no-prints \
