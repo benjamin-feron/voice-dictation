@@ -108,6 +108,12 @@ git commit -m "Bump whisper.cpp to <new-tag>"
 - Nothing happens on a key press: a transcription may still be running. Otherwise, find the process holding the lock, whose open files include `$XDG_RUNTIME_DIR/voice-dictation/lock`.
 - The transcription failed: whisper.cpp's messages are in `$XDG_RUNTIME_DIR/voice-dictation/whisper.log`.
 
+## Design decisions
+
+The choices that shaped the project, with the options considered, are recorded in [docs/decisions](docs/decisions):
+
+- [1. Text output: clipboard rather than typing into the active window](docs/decisions/0001-text-output.md)
+
 ## License
 
 MIT, see [LICENSE](LICENSE). whisper.cpp and the Whisper models are distributed under their own licenses (MIT).
