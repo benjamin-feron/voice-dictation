@@ -32,7 +32,7 @@ sudo apt install cmake glslc libvulkan-dev spirv-headers
 Clone with the submodule:
 
 ```sh
-git clone --recurse-submodules <repository-url> voice-dictation
+git clone --recurse-submodules https://github.com/benjamin-feron/voice-dictation.git
 cd voice-dictation
 ```
 
@@ -111,3 +111,7 @@ git commit -m "Bump whisper.cpp to <new-tag>"
 - The transcription is only "..." or empty: Whisper heard no speech. Check that the right microphone is the default input.
 - Nothing happens on a key press: a transcription may still be running. Otherwise, find the process holding the lock, whose open files include `$XDG_RUNTIME_DIR/voice-dictation/lock`.
 - The transcription failed: whisper.cpp's messages are in `$XDG_RUNTIME_DIR/voice-dictation/whisper.log`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). whisper.cpp and the Whisper models are distributed under their own licenses (MIT).
