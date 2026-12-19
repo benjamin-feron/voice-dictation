@@ -28,6 +28,23 @@ Tested on Debian 13 (trixie) with KDE Plasma 6 on Wayland.
 sudo apt install cmake glslc libvulkan-dev spirv-headers libwayland-dev
 ```
 
+## Compatibility
+
+Only KDE Plasma 6 on Wayland has been tested. The other rows are deduced from what the script relies on.
+
+| Environment | Status |
+|---|---|
+| KDE Plasma 6, Wayland | tested: works, and Klipper leaves dictations out of its history |
+| Sway, Hyprland and other wlroots-based compositors | expected to work, with a notification daemon (mako, dunst…); whether the clipboard manager honours the history hint depends on it |
+| GNOME, Wayland | not supported: Mutter does not offer the wlr data-control protocol, so the copy fails with an "Échec de la copie" notification |
+| X11 sessions | not supported: `clipboard-copy` needs Wayland, so the copy fails with an "Échec de la copie" notification |
+
+In any environment:
+
+- recording needs PipeWire (`pw-record`);
+- without a usable Vulkan driver, whisper.cpp should fall back to the CPU, about twice as slow (measured with `--no-gpu`);
+- the global shortcut is set with each desktop's own tools: only the KDE way is described below.
+
 ## Installation
 
 ```sh
