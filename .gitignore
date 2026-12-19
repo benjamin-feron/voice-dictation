@@ -1,0 +1,3 @@
+# Build output and downloaded models
+/build/
+/models/
