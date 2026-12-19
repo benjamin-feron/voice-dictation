@@ -40,7 +40,7 @@ cd voice-dictation
 1. checks that the required commands are installed;
 2. checks out the whisper.cpp submodule at the recorded version;
 3. builds `whisper-cli` with Vulkan, out of the submodule tree (in `build/`, so that the submodule stays clean);
-4. downloads the model into `models/` if it is missing, and checks its SHA-256 checksum. The default is Whisper large-v3-turbo, 8-bit quantized (874 MB), from the official whisper.cpp model repository;
+4. downloads the models into `models/` if they are missing, and checks their SHA-256 checksums: Whisper large-v3-turbo, 8-bit quantized (874 MB), from the official whisper.cpp model repository, and the Silero voice activity detection model (1 MB), from the repository used by whisper.cpp's own download script;
 5. links the command as `~/.local/bin/voice-dictation` (`$XDG_BIN_HOME` if set). The script follows the link to find `build/` and `models/`, so the project must stay where it was cloned.
 
 An existing file or link that does not point to the project is never overwritten. `build/` and `models/` are ignored by git.
@@ -65,11 +65,16 @@ Environment variables, all optional:
 |---|---|---|
 | `VOICE_DICTATION_CLI` | `build/bin/whisper-cli` | whisper.cpp command-line tool |
 | `VOICE_DICTATION_MODEL` | `models/ggml-large-v3-turbo-q8_0.bin` | model file |
+| `VOICE_DICTATION_VAD_MODEL` | `models/ggml-silero-v6.2.0.bin` | voice activity detection model |
 | `VOICE_DICTATION_LANGUAGE` | `fr` | spoken language |
 | `VOICE_DICTATION_THREADS` | `8` | CPU threads |
 | `VOICE_DICTATION_KEEP_AUDIO` | `0` | `1` keeps a copy of the last recording as `last-recording.wav` in the state directory, to replay it with other settings |
 
 The variable must be set on the call that stops the recording, which is the one that transcribes.
+
+## Voice activity detection
+
+Given silence, Whisper does not return nothing: it writes text it often saw over silent parts of its training data, such as subtitle credits ("Sous-titrage Société Radio-Canada", "Sous-titres réalisés par la communauté d'Amara.org"). The script therefore runs whisper.cpp with `--vad`: the Silero model first keeps only the parts with speech, and a recording without speech gives no text at all.
 
 ## Encoder window
 
@@ -99,7 +104,7 @@ git commit -m "Bump whisper.cpp to <new-tag>"
 
 ## Troubleshooting
 
-- The transcription is only "..." or empty: Whisper heard no speech. Check that the right microphone is the default input.
+- "Aucun texte reconnu": no speech was detected. Check that the right microphone is the default input.
 - Nothing happens on a key press: a transcription may still be running. Otherwise, find the process holding the lock, whose open files include `$XDG_RUNTIME_DIR/voice-dictation/lock`.
 - The transcription failed: whisper.cpp's messages are in `$XDG_RUNTIME_DIR/voice-dictation/whisper.log`.
 
