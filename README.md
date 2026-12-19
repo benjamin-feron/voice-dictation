@@ -29,42 +29,33 @@ sudo apt install cmake glslc libvulkan-dev spirv-headers
 
 ## Installation
 
-Clone with the submodule:
-
 ```sh
 git clone --recurse-submodules https://github.com/benjamin-feron/voice-dictation.git
 cd voice-dictation
+./install.sh
 ```
 
-Build `whisper-cli` with Vulkan, out of the submodule tree (in `build/`, so that the submodule stays clean):
+`install.sh` can be run again at any time, for example after pulling a new version. It:
 
-```sh
-cmake -S whisper.cpp -B build -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release \
-    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
-cmake --build build -j "$(nproc)" --target whisper-cli
-```
+1. checks that the required commands are installed;
+2. checks out the whisper.cpp submodule at the recorded version;
+3. builds `whisper-cli` with Vulkan, out of the submodule tree (in `build/`, so that the submodule stays clean);
+4. downloads the model into `models/` if it is missing, and checks its SHA-256 checksum. The default is Whisper large-v3-turbo, 8-bit quantized (874 MB), from the official whisper.cpp model repository;
+5. links the command as `~/.local/bin/voice-dictation` (`$XDG_BIN_HOME` if set). The script follows the link to find `build/` and `models/`, so the project must stay where it was cloned.
 
-Download the model into `models/` and check it. The default is Whisper large-v3-turbo, 8-bit quantized (874 MB), from the official whisper.cpp model repository:
+An existing file or link that does not point to the project is never overwritten. `build/` and `models/` are ignored by git.
 
-```sh
-mkdir -p models
-curl -fL -o models/ggml-large-v3-turbo-q8_0.bin \
-    https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin
-echo "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1  models/ggml-large-v3-turbo-q8_0.bin" \
-    | sha256sum -c -
-```
-
-`build/` and `models/` are ignored by git.
+To uninstall, run `./install.sh --uninstall`: it removes the link only, then delete the project directory.
 
 ## Usage
 
-Run the script once to start recording and once more to stop and transcribe:
+Run the command once to start recording and once more to stop and transcribe:
 
 ```sh
-./voice-dictation
+voice-dictation
 ```
 
-Bind it to a global shortcut. In KDE Plasma: System Settings > Keyboard > Shortcuts > Add New > Command or Script, enter the absolute path of `voice-dictation`, then press the key. The dictation key of Logitech keyboards (e.g. MX Mechanical) sends Meta+H, the Windows dictation shortcut.
+Bind it to a global shortcut. In KDE Plasma: System Settings > Keyboard > Shortcuts > Add New > Command or Script, enter `voice-dictation`, then press the key. The dictation key of Logitech keyboards (e.g. MX Mechanical) sends Meta+H, the Windows dictation shortcut.
 
 ## Settings
 
