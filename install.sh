@@ -13,10 +13,16 @@ BIN_DIR=${XDG_BIN_HOME:-$HOME/.local/bin}
 LINK=$BIN_DIR/voice-dictation
 TARGET=$PROJECT_DIR/voice-dictation
 
+MODELS_DIR=$PROJECT_DIR/models
+# Speech recognition model, from the official whisper.cpp model repository.
 MODEL_NAME=ggml-large-v3-turbo-q8_0.bin
 MODEL_URL=https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$MODEL_NAME
 MODEL_SHA256=317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1
-MODEL=$PROJECT_DIR/models/$MODEL_NAME
+# Voice activity detection model (Silero), from the repository used by
+# whisper.cpp's models/download-vad-model.sh.
+VAD_MODEL_NAME=ggml-silero-v6.2.0.bin
+VAD_MODEL_URL=https://huggingface.co/ggml-org/whisper-vad/resolve/main/$VAD_MODEL_NAME
+VAD_MODEL_SHA256=2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
 
 info() { printf '==> %s\n' "$*"; }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
@@ -65,27 +71,32 @@ build_whisper() {
     cmake --build "$PROJECT_DIR/build" -j "$(nproc)" --target whisper-cli >/dev/null
 }
 
-model_is_valid() {
-    printf '%s  %s\n' "$MODEL_SHA256" "$1" | sha256sum --check --status
+# file_is_valid FILE SHA256
+file_is_valid() {
+    printf '%s  %s\n' "$2" "$1" | sha256sum --check --status
 }
 
+# fetch_model NAME URL SHA256 SIZE: download a model into models/ if missing,
+# and check it against its SHA-256 checksum.
 fetch_model() {
-    if [[ -f $MODEL ]]; then
-        model_is_valid "$MODEL" \
-            || die "$MODEL does not match its checksum: delete it and run again"
-        info "Model already present and valid"
+    local name=$1 url=$2 sha256=$3 size=$4
+    local file=$MODELS_DIR/$name
+    if [[ -f $file ]]; then
+        file_is_valid "$file" "$sha256" \
+            || die "$file does not match its checksum: delete it and run again"
+        info "Model $name already present and valid"
         return
     fi
-    info "Downloading the model ($MODEL_NAME, about 870 MB)"
-    mkdir -p "$PROJECT_DIR/models"
+    info "Downloading the model $name ($size)"
+    mkdir -p "$MODELS_DIR"
     # Download to a temporary name, so that an interrupted download is never
     # taken for the model.
-    curl -fL --progress-bar -o "$MODEL.part" "$MODEL_URL"
-    if ! model_is_valid "$MODEL.part"; then
-        rm -f "$MODEL.part"
-        die "the downloaded model does not match its checksum"
+    curl -fL --progress-bar -o "$file.part" "$url"
+    if ! file_is_valid "$file.part" "$sha256"; then
+        rm -f "$file.part"
+        die "the downloaded model $name does not match its checksum"
     fi
-    mv "$MODEL.part" "$MODEL"
+    mv "$file.part" "$file"
 }
 
 link_command() {
@@ -108,7 +119,8 @@ case ${1:-} in
     "")
         check_commands
         build_whisper
-        fetch_model
+        fetch_model "$MODEL_NAME" "$MODEL_URL" "$MODEL_SHA256" "about 870 MB"
+        fetch_model "$VAD_MODEL_NAME" "$VAD_MODEL_URL" "$VAD_MODEL_SHA256" "about 1 MB"
         link_command
         info "Done: bind a global shortcut to the 'voice-dictation' command"
         ;;

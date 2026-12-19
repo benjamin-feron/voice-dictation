@@ -13,6 +13,10 @@ set -euo pipefail
 PROJECT_DIR=$(dirname "$(readlink -f "$0")")
 WHISPER_CLI=${VOICE_DICTATION_CLI:-$PROJECT_DIR/build/bin/whisper-cli}
 MODEL=${VOICE_DICTATION_MODEL:-$PROJECT_DIR/models/ggml-large-v3-turbo-q8_0.bin}
+# Voice activity detection: only the parts with speech reach Whisper. Without
+# it, Whisper turns silence into text seen in its training data, such as
+# subtitle credits ("Sous-titrage Société Radio-Canada").
+VAD_MODEL=${VOICE_DICTATION_VAD_MODEL:-$PROJECT_DIR/models/ggml-silero-v6.2.0.bin}
 LANGUAGE=${VOICE_DICTATION_LANGUAGE:-fr}
 THREADS=${VOICE_DICTATION_THREADS:-8}
 # Encoder context: 1.5 times the recording length, 512 units (10.24 s) at
@@ -127,6 +131,7 @@ transcribe() {
     notify "Transcription…" "Veuillez patienter." 0
     if ! text=$("$WHISPER_CLI" --model "$MODEL" --language "$LANGUAGE" \
         --threads "$THREADS" --audio-ctx "$(audio_context)" \
+        --vad --vad-model "$VAD_MODEL" \
         --no-timestamps --no-prints \
         --file "$AUDIO_FILE" 2>"$LOG_FILE"); then
         rm -f "$AUDIO_FILE"
