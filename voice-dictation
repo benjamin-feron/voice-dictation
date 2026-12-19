@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Toggle voice dictation.
+#
+# First call: start recording the default microphone.
+# Second call: stop recording, transcribe the audio with whisper.cpp and copy
+# the text to the clipboard. Progress is reported through desktop
+# notifications (org.freedesktop.Notifications over D-Bus, via gdbus).
+#
+# Meant to be bound to a global shortcut (e.g. Meta+H, the dictation key of
+# Logitech keyboards).
+set -euo pipefail
+
+PROJECT_DIR=$(dirname "$(readlink -f "$0")")
+WHISPER_CLI=${VOICE_DICTATION_CLI:-$PROJECT_DIR/build/bin/whisper-cli}
+MODEL=${VOICE_DICTATION_MODEL:-$PROJECT_DIR/models/ggml-large-v3-turbo-q8_0.bin}
+LANGUAGE=${VOICE_DICTATION_LANGUAGE:-fr}
+THREADS=${VOICE_DICTATION_THREADS:-8}
+
+# XDG_RUNTIME_DIR is private to the user (mode 0700) and lives in RAM, so the
+# recording never touches the disk and is gone at logout at the latest.
+STATE_DIR=${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/voice-dictation
+PID_FILE=$STATE_DIR/recorder.pid
+AUDIO_FILE=$STATE_DIR/recording.wav
+NOTIF_ID_FILE=$STATE_DIR/notification.id
+LOCK_FILE=$STATE_DIR/lock
+LOG_FILE=$STATE_DIR/whisper.log
+
+APP_NAME="Dictée vocale"
+ICON=audio-input-microphone
+
+mkdir -p -m 700 "$STATE_DIR"
+
+# Quote a string as a GVariant text literal, so that gdbus never interprets it.
+gvariant_string() {
+    local s=$1
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    printf '"%s"' "$s"
+}
+
+# Escape the characters that notification servers read as markup in the body.
+escape_markup() {
+    local s=$1
+    s=${s//&/&amp;}
+    s=${s//</&lt;}
+    s=${s//>/&gt;}
+    printf '%s' "$s"
+}
+
+# notify SUMMARY BODY TIMEOUT_MS
+# Reuse the previous notification of this run (replaces_id), so that the
+# popup is updated in place instead of piling up.
+notify() {
+    local summary=$1 body=$2 timeout=$3 replaces_id=0 reply
+    [[ -s $NOTIF_ID_FILE ]] && replaces_id=$(<"$NOTIF_ID_FILE")
+    reply=$(gdbus call --session \
+        --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.Notify \
+        "$(gvariant_string "$APP_NAME")" "$replaces_id" "$(gvariant_string "$ICON")" \
+        "$(gvariant_string "$summary")" "$(gvariant_string "$(escape_markup "$body")")" \
+        '@as []' '@a{sv} {}' "$timeout" 2>/dev/null) || return 0
+    # The reply looks like "(uint32 42,)".
+    if [[ $reply =~ uint32\ ([0-9]+) ]]; then
+        printf '%s' "${BASH_REMATCH[1]}" >"$NOTIF_ID_FILE"
+    fi
+}
+
+recorder_running() {
+    [[ -s $PID_FILE ]] && kill -0 "$(<"$PID_FILE")" 2>/dev/null
+}
+
+start_recording() {
+    rm -f "$AUDIO_FILE" "$NOTIF_ID_FILE"
+    # 16 kHz mono 16-bit is the input format whisper.cpp expects. The lock
+    # descriptor is closed for the recorder, which outlives this script:
+    # otherwise it would hold the lock and block the stopping call.
+    setsid pw-record --rate 16000 --channels 1 --format s16 "$AUDIO_FILE" \
+        </dev/null >/dev/null 2>&1 9>&- &
+    printf '%s' "$!" >"$PID_FILE"
+    notify "Enregistrement…" "Parlez, puis appuyez de nouveau sur la touche de dictée." 0
+}
+
+stop_recording() {
+    local pid
+    pid=$(<"$PID_FILE")
+    rm -f "$PID_FILE"
+    # SIGINT lets pw-record finalize the WAV header.
+    kill -INT "$pid" 2>/dev/null || true
+    for _ in {1..30}; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+}
+
+transcribe() {
+    local text
+    if [[ ! -s $AUDIO_FILE ]]; then
+        notify "Dictée annulée" "Aucun son n'a été enregistré." 5000
+        return
+    fi
+    notify "Transcription…" "Veuillez patienter." 0
+    if ! text=$("$WHISPER_CLI" --model "$MODEL" --language "$LANGUAGE" \
+        --threads "$THREADS" --no-timestamps --no-prints \
+        --file "$AUDIO_FILE" 2>"$LOG_FILE"); then
+        rm -f "$AUDIO_FILE"
+        notify "Échec de la transcription" "Voir $LOG_FILE" 10000
+        return 1
+    fi
+    rm -f "$AUDIO_FILE"
+    # Join the output lines and trim the surrounding whitespace.
+    text=$(printf '%s' "$text" | tr '\n' ' ' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g')
+    if [[ -z $text ]]; then
+        notify "Aucun texte reconnu" "Rien n'a été copié." 5000
+        return
+    fi
+    # wl-copy stays in the background to serve the clipboard: like the
+    # recorder, it must not inherit the lock descriptor.
+    printf '%s' "$text" | wl-copy 9>&-
+    local preview=$text
+    (( ${#preview} > 200 )) && preview="${preview:0:200}…"
+    notify "Texte copié — Ctrl+V pour coller" "$preview" 8000
+}
+
+# Serialize calls: a key press during a transcription must not start a new
+# recording nor stop anything.
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+    exit 0
+fi
+
+if recorder_running; then
+    stop_recording
+    transcribe
+else
+    rm -f "$PID_FILE"
+    start_recording
+fi
