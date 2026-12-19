@@ -15,6 +15,10 @@ WHISPER_CLI=${VOICE_DICTATION_CLI:-$PROJECT_DIR/build/bin/whisper-cli}
 MODEL=${VOICE_DICTATION_MODEL:-$PROJECT_DIR/models/ggml-large-v3-turbo-q8_0.bin}
 LANGUAGE=${VOICE_DICTATION_LANGUAGE:-fr}
 THREADS=${VOICE_DICTATION_THREADS:-8}
+# Encoder context: 1.5 times the recording length, 512 units (10.24 s) at
+# least. Measured on French dictations: a tighter window (e.g. 256 units for
+# 4.4 s of audio) makes Whisper repeat the sentence and retry, which is slower.
+AUDIO_CTX_MIN=512
 # Set to 1 to keep a copy of the last recording (last-recording.wav in the
 # state directory), e.g. to replay it with other whisper.cpp settings.
 KEEP_AUDIO=${VOICE_DICTATION_KEEP_AUDIO:-0}
@@ -96,6 +100,21 @@ stop_recording() {
     done
 }
 
+# Print the encoder context (--audio-ctx) fitted to the recording length.
+# Whisper always encodes a 30 s window (1500 units of 20 ms), however short
+# the audio: shrinking it makes short dictations up to 2.5 times faster.
+# 0 keeps the full window, used from 20 s of audio on.
+audio_context() {
+    local bytes ctx
+    bytes=$(stat -c %s "$AUDIO_FILE")
+    # 16 kHz mono 16-bit = 32000 bytes per second = 640 bytes per unit;
+    # the 44-byte WAV header is negligible.
+    ctx=$(( (bytes + 639) / 640 * 3 / 2 ))
+    (( ctx < AUDIO_CTX_MIN )) && ctx=$AUDIO_CTX_MIN
+    (( ctx >= 1500 )) && ctx=0
+    printf '%s' "$ctx"
+}
+
 transcribe() {
     local text
     if [[ ! -s $AUDIO_FILE ]]; then
@@ -105,7 +124,8 @@ transcribe() {
     [[ $KEEP_AUDIO == 1 ]] && cp -f "$AUDIO_FILE" "$STATE_DIR/last-recording.wav"
     notify "Transcription…" "Veuillez patienter." 0
     if ! text=$("$WHISPER_CLI" --model "$MODEL" --language "$LANGUAGE" \
-        --threads "$THREADS" --no-timestamps --no-prints \
+        --threads "$THREADS" --audio-ctx "$(audio_context)" \
+        --no-timestamps --no-prints \
         --file "$AUDIO_FILE" 2>"$LOG_FILE"); then
         rm -f "$AUDIO_FILE"
         notify "Échec de la transcription" "Voir $LOG_FILE" 10000
