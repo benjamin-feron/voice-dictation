@@ -50,12 +50,12 @@ uninstall() {
 
 check_commands() {
     local missing=() cmd
-    for cmd in git cmake g++ glslc curl sha256sum pw-record wl-copy gdbus; do
+    for cmd in git cmake cc g++ glslc wayland-scanner curl sha256sum pw-record gdbus; do
         command -v "$cmd" >/dev/null || missing+=("$cmd")
     done
     if (( ${#missing[@]} )); then
         die "missing commands: ${missing[*]}
-On Debian: sudo apt install git cmake g++ glslc libvulkan-dev spirv-headers curl pipewire-bin wl-clipboard libglib2.0-bin"
+On Debian: sudo apt install git cmake gcc g++ glslc libvulkan-dev spirv-headers libwayland-dev curl pipewire-bin libglib2.0-bin"
     fi
 }
 
@@ -69,6 +69,23 @@ build_whisper() {
         -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release \
         -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF >/dev/null
     cmake --build "$PROJECT_DIR/build" -j "$(nproc)" --target whisper-cli >/dev/null
+}
+
+# Build clipboard-copy, which keeps dictations out of the clipboard history.
+build_clipboard_copy() {
+    local protocol=$PROJECT_DIR/protocols/wlr-data-control-unstable-v1.xml
+    local generated=$PROJECT_DIR/build/protocols
+    info "Building clipboard-copy"
+    mkdir -p "$generated"
+    wayland-scanner client-header "$protocol" \
+        "$generated/wlr-data-control-unstable-v1-client-protocol.h"
+    wayland-scanner private-code "$protocol" \
+        "$generated/wlr-data-control-unstable-v1-protocol.c"
+    cc -std=c11 -O2 -Wall -Wextra -Werror -I "$generated" \
+        -o "$PROJECT_DIR/build/clipboard-copy" \
+        "$PROJECT_DIR/src/clipboard-copy.c" \
+        "$generated/wlr-data-control-unstable-v1-protocol.c" \
+        -lwayland-client
 }
 
 # file_is_valid FILE SHA256
@@ -119,6 +136,7 @@ case ${1:-} in
     "")
         check_commands
         build_whisper
+        build_clipboard_copy
         fetch_model "$MODEL_NAME" "$MODEL_URL" "$MODEL_SHA256" "about 870 MB"
         fetch_model "$VAD_MODEL_NAME" "$VAD_MODEL_URL" "$VAD_MODEL_SHA256" "about 1 MB"
         link_command
