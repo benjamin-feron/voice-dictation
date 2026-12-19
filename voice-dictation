@@ -35,7 +35,8 @@ LOG_FILE=$STATE_DIR/whisper.log
 APP_NAME="Dictée vocale"
 ICON=audio-input-microphone
 
-mkdir -p -m 700 "$STATE_DIR"
+# Its parent always exists: -p would not apply the mode to every level anyway.
+[[ -d $STATE_DIR ]] || mkdir -m 700 "$STATE_DIR"
 
 # Quote a string as a GVariant text literal, so that gdbus never interprets it.
 gvariant_string() {
@@ -108,8 +109,9 @@ audio_context() {
     local bytes ctx
     bytes=$(stat -c %s "$AUDIO_FILE")
     # 16 kHz mono 16-bit = 32000 bytes per second = 640 bytes per unit;
-    # the 44-byte WAV header is negligible.
-    ctx=$(( (bytes + 639) / 640 * 3 / 2 ))
+    # the 44-byte WAV header is negligible. 1.5 times the units, rounded up:
+    # bytes * 3 / 1280.
+    ctx=$(( (bytes * 3 + 1279) / 1280 ))
     (( ctx < AUDIO_CTX_MIN )) && ctx=$AUDIO_CTX_MIN
     (( ctx >= 1500 )) && ctx=0
     printf '%s' "$ctx"
